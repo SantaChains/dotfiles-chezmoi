@@ -2,7 +2,7 @@
 
 chezmoi-managed Neovim config. Target: `~/.config/nvim`.
 
-Requires Neovim 0.11+ (tested on 0.12.5). Uses built-in `vim.pack` plugin manager.
+Requires Neovim 0.11+ (tested on 0.12.7). Uses built-in `vim.pack` plugin manager.
 
 ## Install
 
@@ -25,29 +25,38 @@ First run will auto-install all plugins. Startup log shows `vim.pack: Installing
 
 ```
 nvim/
-├── init.lua                       entry point: options, plugins.init, config, colorscheme
+├── init.lua                       entry point: options, providers off, colorscheme, base options
+├── tests/
+│   └── tabout_spec.lua            headless tests for config/tabout.lua
 └── lua/
     ├── config/
     │   ├── autocmd.lua            git fetch on VimEnter, cursorline toggle, autosave notifications,
-    │                              InsertEnter center-cursor, Go organize-imports, LSP reference highlight
-    │   └── binds.lua              Keymap() helper + all keybindings
+    │   │                          InsertEnter center-cursor, Go organize-imports, LSP highlight
+    │   ├── binds.lua              Keymap() helper + all keybindings
+    │   ├── hydra.lua              <C-T> tabs hydra + vim.validate compat bridge
+    │   ├── templates.lua          template renderer + per-filetype auto-template autocmd
+    │   └── tabout.lua             pure-function Tab skip over closers/commas
+    ├── templates/
+    │   └── md.lua                 Markdown generic template source
     └── plugins/
         ├── init.lua               auto-loader: walks plugins/**/*.lua (except init.lua itself)
-        ├── debug.lua              dap + dap-go + dapui + dap-virtual-text + nvim-nio + keymaps
+        ├── debug.lua              dap + dapui + dap-virtual-text + nvim-nio, lazy on first keypress
         ├── completion/
         │   ├── lspconfig.lua      vim.lsp.config() servers, blink.cmp, lazydev on FileType=lua
-        │   ├── conform.lua        formatters_by_ft, format_on_save, nvim-lint, diagnostic virtual_text
-        │   └── treesitter.lua     highlight + indent + 16 languages
+        │   ├── conform.lua        formatters_by_ft, format_on_save, diagnostic virtual_text
+        │   ├── snippets.lua       friendly-snippets for built-in vim.snippet
+        │   └── treesitter.lua     highlight + indent + installed languages
         ├── ui/
-        │   ├── carbonfox.lua      nightfox carbonfox variant + transparent + vimade fade
-        │   ├── colorizer.lua      #hex / rgb() / hsl() 实时颜色高亮
+        │   ├── catppuccin.lua     catppuccin mocha + transparent + vimade fade
+        │   ├── colorizer.lua      #hex / rgb() / hsl() live color highlight
         │   ├── lualine.lua        mode + macro indicator + branch/diagnostics + ctime
-        │   └── noice.lua          cmdline view + notify + mini view
+        │   ├── noice.lua          cmdline view + notify + mini view
+        │   └── incline.lua        per-window floating filename bar
         └── utils/
-            ├── telescope.lua       fuzzy finder + fzf-native(cmake cond) + file_browser + ui-select
-            ├── mini.lua           pairs, ai, cursorword, indentscope, trailspace, sessions,
-            │                      surround, move, icons, animate
-            └── convenience.lua    auto-save + remember + scrollEOF + undotree keymap
+            ├── telescope.lua       fuzzy finder + fzf-native(cmake cond) + ui-select, lazy on first key
+            ├── mini.lua           pairs, ai, cursorword, indentscope, trailspace, files, sessions,
+            │                      surround, move, animate, clue
+            └── convenience.lua    auto-save + remember(lastplace) + scrollEOF + undotree + flash
 ```
 
 ## Keybinds
@@ -61,12 +70,14 @@ Leader is `<Space>`. Localleader is `,`.
 | `<leader>ff`   | Telescope find_files (hidden)                  |
 | `<leader>fg`   | Telescope live_grep (hidden)                   |
 | `<leader>fb`   | Telescope buffers                              |
-| `<leader>fn`   | Telescope file_browser at current file's dir   |
+| `<space>fn`    | mini.files explorer at current file's dir      |
+| `<space>fs`    | mini.sessions: pick session to restore         |
+| `<space>fd`    | mini.sessions: pick session to delete           |
 | `<leader>sb`   | Telescope current_buffer_fuzzy_find (top-down) |
-| `<leader>cx`   | Telescope diagnostics (workspace)              |
+| `<leader>cx`   | Telescope diagnostics (workspace)               |
 | `H` / `L`      | Previous / next buffer                         |
-| `<C-t>h/l/j/q` | Tab previous / next / new / close              |
-| `<leader>bd`   | Delete buffer                                  |
+| `<C-T>h/l/j/q` | Tab previous / next / new / close              |
+| `<leader>bd`   | Delete buffer (keep window layout)              |
 
 ### LSP
 
@@ -74,37 +85,44 @@ Leader is `<Space>`. Localleader is `,`.
 |-----------------------------|-----------------------------|
 | `K`                         | Hover doc                   |
 | `gd`                        | Go to definition            |
-| `cd`                        | Telescope definitions       |
-| `cr`                        | Telescope references        |
+| `cr`                        | Telescope references         |
 | `gi`                        | Go to implementation        |
-| `<leader>ci`                | Telescope implementations   |
-| `<leader>D`                 | Telescope type definitions  |
-| `<C-j>`                     | Telescope document symbols  |
-| `<C-k>`                     | Signature help              |
-| `<leader>ca`                | Code action                 |
+| `<leader>D`                 | Telescope type definitions   |
+| `<C-j>`                     | Telescope document symbols   |
+| `<C-k>`                     | Signature help               |
+| `<leader>ca`                | Code action                  |
+| `<leader>cf`                | Format buffer (normal/visual)|
 | `<leader>cr`                | Rename                      |
 | `<leader>cp` / `<leader>cn` | Diagnostic goto next / prev |
-| `<leader>d`                 | Diagnostic float            |
+| `<leader>d`                 | Diagnostic float             |
+| `<leader>nm`                | Insert Markdown template     |
+
+### Templates
+
+轻量模板（仿 Obsidian Templater）：`lua/templates/md.lua` 定义占位符 `{{date}}`
+`{{time}}` `{{title}}`，由 `lua/config/templates.lua` 渲染后插入当前 buffer。
+新模板在 `lua/templates/` 加文件并登记到 `templates` 表即可；在 `auto_by_ft` 登记
+filetype 后，新建空文件会自动套模板（已有内容、已修改的 buffer 不覆盖）。手动入口 `<leader>nm`。
 
 ### Flash (no leader)
 
 | Bind        | What                                      |
 |-------------|-------------------------------------------|
-| `ss`        | fuzzily jump anywhere (backdrop dimmed)   |
-| `S`         | treesitter node jump                      |
-| `<leader>r` | remote flash (operate from remote target) |
-| `<leader>R` | treesitter search                         |
+| `ss`        | Fuzzy jump anywhere (backdrop dimmed)     |
+| `sS`        | Treesitter node jump                      |
+| `<leader>r` | Remote flash                              |
+| `<leader>R` | Treesitter search                         |
 
 ### Session
 
-手动命令由 mini.sessions 提供（`<leader>qj/qd` 操作 cwd 的 `.session` 文件），自动保存/恢复由 remember.nvim 处理。两者不冲突：mini.sessions 的 `autoread`/`autowrite` 已关闭，避免 setup 时重复扫描 session 文件并报 INFO 消息。
+会话存取由 mini.sessions 接管（`.session` in cwd）；remember.nvim 只负责重开文件后恢复光标位置（lastplace），不做会话恢复。
 
 | Bind         | What                                             |
 |--------------|--------------------------------------------------|
-| `<leader>qj` | Save session + `wqa` (creates `.session` in cwd) |
+| `<leader>qj` | Save session + `wqa`                             |
 | `<leader>qd` | Delete session + `wqa`                           |
-| `<leader>fs` | Pick session to restore                          |
-| `<leader>fd` | Pick session to delete                           |
+| `<space>fs`  | Pick session to restore                          |
+| `<space>fd`  | Pick session to delete                            |
 
 ### Terminal
 
@@ -119,37 +137,44 @@ Leader is `<Space>`. Localleader is `,`.
 | Bind                                | What                                     |
 |-------------------------------------|------------------------------------------|
 | `<C-BS>`                            | Delete whole word backward (insert mode) |
-| `i` / `a` / `A` / `I` on blank line | Uses blackhole register then `cc`        |
-| `ss` / `S`                          | Flash (see above)                        |
+| `i` / `a` / `A` / `I` on blank line | Blackhole register then `cc`             |
+| `<leader>u`                         | Toggle undotree                          |
 
-### DAP (when dap installed)
+### DAP (loaded lazily on first keypress)
 
 | Bind         | What                   |
 |--------------|------------------------|
 | `<F1>`       | Open REPL              |
 | `<F11>`      | Continue               |
 | `<F12>`      | Terminate              |
-| `<leader>b`  | Toggle breakpoint      |
-| `<leader>B`  | Conditional breakpoint |
-| `<leader>lp` | Log point              |
-| `<leader>dt` | dap-go debug_test      |
+| `<leader>Bb` | Toggle breakpoint      |
+| `<leader>Bc` | Conditional breakpoint |
+| `<leader>Bl` | Log point              |
 
 ## LSP servers configured
 
-via `vim.lsp.config()` / `vim.lsp.enable()`:
+via `vim.lsp.config()` / `vim.lsp.enable()`. Each server's `cmd` is gated behind
+`vim.fn.executable()`: if the binary is absent, the config stays dormant and no
+"is not executable" error fires on opening a matching file (rust_analyzer keeps
+its Windows `LspProxy` wrapper). Install servers as needed (npm/cargo/scoop/system package manager):
 
-- lua_ls — LuaJIT runtime, 3rd-party check disabled
-- ts_ls
-- pylsp
-- cssls
-- svelte
-- rust_analyzer — runs through `rustup run stable`
-- gopls — gofumpt on, debounce 150ms
-- golangci_lint_ls
-- yamlls — GitHub workflow schema
-- hls — cabalfmt + ormolu
-- ltex — `missing-fields` diagnostic disabled
-- emmet_language_server
+| Server  | Binary                       | Notes |
+|---------|------------------------------|-------|
+| lua_ls  | `lua-language-server`        | LuaJIT runtime, callSnippet Replace |
+| ts_ls   | `typescript-language-server` | `--stdio` |
+| pylsp   | `pylsp`                      | Python |
+| cssls   | `cssls`                      | `--stdio` |
+| svelte  | `svelte-language-server`     | `--stdio` |
+| clangd  | `clangd`                     | C / C++, compile_commands.json |
+| rust_analyzer | `rust-analyzer`         | Windows: `LspProxy -- rust-analyzer`; Unix: native |
+| gopls   | `gopls`                      | gofumpt on, debounce 150ms |
+| golangci_lint_ls | `golangci-lint-langserver` | Go lint |
+| yamlls  | `yaml-language-server`       | GitHub workflow schema |
+| hls     | `hls` / `haskell-language-server-wrapper` | cabalfmt + ormolu |
+| ltex    | `ltex-ls`                    | `missing-fields` disabled |
+| emmet_language_server | `emmet-language-server` | `--stdio` |
+
+Current machine has: `rust-analyzer`, `clangd`; the rest are dormant until installed.
 
 ## Formatters (conform)
 
@@ -159,13 +184,28 @@ via `vim.lsp.config()` / `vim.lsp.enable()`:
 | js/ts/tsx/svelte/html/md/css | prettier  |
 | python                       | black     |
 | rust                         | rustfmt   |
+| c / cpp                      | clang-format (fallback to LSP/clangd) |
 
-`format_on_save = true`, `undojoin = true`.
+`format_on_save = { timeout_ms = 500, lsp_format = "fallback" }`, `undojoin = true`. Manual format: `<leader>cf`.
+
+## Git (mini.diff + mini.git)
+
+- `mini.diff`: per-line add/change/delete hunk signs, debounced on text change. Default mappings: `gh` apply hunk, `gH` reset hunk, `[h`/`[H` previous/first hunk.
+- `mini.git`: tracks root/status/HEAD into buffer-local vars; `:Git <cmd>` runs git in the repo root.
 
 ## Notes
 
-- Colorscheme: nightfox carbonfox variant (near-black high-contrast, IBM Carbon palette). Transparent background — both via nightfox `options.transparent = true` and a ColorScheme autocmd that forces `Normal guibg=NONE` as fallback.
-- undodir: `~/.vim/undodir` (cross-platform via `expand("~")`), auto-created with `mkdir(path, "p")`.
-- telescope-fzf-native: has a `cond = function() return vim.fn.executable("cmake") == 1 end end`. No cmake → auto-skipped. Install cmake → next startup builds C binary for fast fuzzy sort.
+- Colorscheme: catppuccin mocha, transparent background; a ColorScheme autocmd forces `Normal guibg=NONE` as fallback. vimade fades inactive windows.
+- Indent: `tabstop/softtabstop/shiftwidth = 2`, `expandtab = true` (aligned with formatter output).
+- Fold: `foldmethod = expr`, `foldexpr = vim.treesitter.foldexpr()`, `foldlevelstart = 99`.
+- `signcolumn = yes` to reserve gutter space for hunk/diagnostic signs.
+- undodir: `~/.vim/undodir`, auto-created with `mkdir(path, "p")`.
+- telescope-fzf-native: built in a `PackChanged` hook; cmake absent → skipped, Telescope falls back to Lua sorter. Build failures raise a WARN notification instead of failing silently.
 - `nvim-nio`: transitive dep of dapui 0.7+, included explicitly so `vim.pack` resolves it.
-- `vim.tbl_flatten` deprecation warning at startup: emitted by a plugin (telescope or mason), not this config.
+- Blink capabilities are merged into all LSP clients via `vim.lsp.config("*", { capabilities = require("blink.cmp").get_lsp_capabilities() })`.
+- Blink source order: default `lsp, snippets, buffer, path`; `lazydev` registers at top level so its `lazydev.integrations.blink` module resolves during blink init, and attaches to `lua` via `per_filetype` + runtime `add_source_provider`/`add_filetype_source` (no second full `setup`). Signature help enabled (`signature.enabled = true`, doc window off).
+- Cmdline keymaps are separate from insert mode: `<CR>` falls back to the native cmdline (runs the command without accepting a completion); `<Tab>`/`<S-Tab>` accept/insert the first item and cycle (`select_next`/`select_prev`), `Up`/`Down` cycle. Insert-mode Tab chain is unchanged.
+- `exrc` enabled with `secure = true`: project `.nvim.lua`/`.exrc` runs only after `:trust`; untrusted files are skipped.
+- Incline: per-window floating filename bar (icon + name + modified marker), hidden in a single window; complements the global lualine statusline.
+- Hydra ships a local `vim.validate` bridge for upstream's deprecated signature; remove once upstream fixes it.
+- Treesitter parsers: install on first open of a matching file; the launch path does not download missing parsers synchronously.

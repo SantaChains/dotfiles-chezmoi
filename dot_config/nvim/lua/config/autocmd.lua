@@ -1,37 +1,31 @@
 -- Autocommand to check git status
 vim.api.nvim_create_autocmd("VimEnter", {
 	callback = function()
-		-- Verify if the current directory is a git repo (cross-platform: /dev/null vs NUL)
-		local null = vim.fn.has("win32") == 1 and "2>NUL" or ">/dev/null 2>&1"
-		local is_git = os.execute("git rev-parse --is-inside-work-tree " .. null)
-		if is_git ~= 0 then
-			return
-		end
-		-- Perform an async fetch to avoid startup lag
-		vim.fn.jobstart("git fetch", {
-			on_exit = function()
-				-- Extract digits only: rev-list fails (no upstream) and prints a fatal message
-				local count = tonumber(vim.fn.system("git rev-list --count HEAD..@{u}"):match("%d+"))
-				if count and count > 0 then
-					vim.schedule(function()
-						vim.notify(
-							"󰊢 " .. count .. " new commit(s) available on remote.",
-							vim.log.levels.INFO,
-							{ title = "Git Status", icon = "󰊢" }
-						)
-					end)
+		-- 异步判断是否为 git 仓库并 fetch，避免在启动路径上同步起进程。
+		-- rev-list 在无上游时会报错，取首个数字计数即可。
+		vim.fn.jobstart("git rev-parse --is-inside-work-tree", {
+			on_exit = function(_, code)
+				if code ~= 0 then
+					return
 				end
+				vim.fn.jobstart("git fetch", {
+					on_exit = function()
+						local count = tonumber(vim.fn.system("git rev-list --count HEAD..@{u}"):match("%d+"))
+						if count and count > 0 then
+							vim.schedule(function()
+								vim.notify(
+									"󰊢 " .. count .. " new commit(s) available on remote.",
+									vim.log.levels.INFO,
+									{ title = "Git Status", icon = "󰊢" }
+								)
+							end)
+						end
+					end,
+				})
 			end,
 		})
 	end,
 })
-
--- vim.api.nvim_create_autocmd("FileType", {
--- 	pattern = { "svelte" },
--- 	callback = function()
--- 		vim.treesitter.start()
--- 	end,
--- })
 
 local cursorline_group = vim.api.nvim_create_augroup("CursorLineControl", { clear = true })
 
@@ -88,19 +82,23 @@ vim.api.nvim_create_autocmd("InsertEnter", {
 	end,
 })
 
--- Go: organize imports on save
+-- Go: save 时整理导入。buf_request_sync 聚合多客户端，按 client.offset_encoding
+-- 应用 workspace edit；私有 _get_offset_encoding 与已弃用的 buf.execute_command 不再使用。
 vim.api.nvim_create_autocmd("BufWritePre", {
 	pattern = { "*.go" },
 	callback = function()
-		local params = vim.lsp.util.make_range_params(nil, vim.lsp.util._get_offset_encoding())
+		local params = vim.lsp.util.make_range_params(nil, "utf-16")
 		params.context = { only = { "source.organizeImports" } }
-		local result = vim.lsp.buf_request_sync(0, "textDocument/codeAction", params, 3000)
-		for _, res in pairs(result or {}) do
-			for _, r in pairs(res.result or {}) do
-				if r.edit then
-					vim.lsp.util.apply_workspace_edit(r.edit, vim.lsp.util._get_offset_encoding())
-				else
-					vim.lsp.buf.execute_command(r.command)
+
+		local results = vim.lsp.buf_request_sync(0, "textDocument/codeAction", params, 3000)
+		for client_id, res in pairs(results or {}) do
+			local client = vim.lsp.get_client_by_id(client_id)
+			local encoding = client and client.offset_encoding or "utf-16"
+			for _, action in pairs(res.result or {}) do
+				if action.edit then
+					vim.lsp.util.apply_workspace_edit(action.edit, encoding)
+				elseif action.command then
+					client:exec_cmd(action.command, { bufnr = 0 })
 				end
 			end
 		end

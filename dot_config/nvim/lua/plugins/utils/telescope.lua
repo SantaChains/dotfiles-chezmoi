@@ -7,9 +7,19 @@ vim.api.nvim_create_autocmd("PackChanged", {
 		if vim.fn.executable("cmake") ~= 1 then return end
 		if not ev.data.active then vim.cmd.packadd("telescope-fzf") end
 		local cwd = ev.data.path
-		vim.system({ "cmake", "-S.", "-Bbuild", "-DCMAKE_BUILD_TYPE=Release" }, { cwd = cwd }):wait()
-		vim.system({ "cmake", "--build", "build", "--config", "Release" }, { cwd = cwd }):wait()
-		vim.system({ "cmake", "--install", "build", "--prefix", "build" }, { cwd = cwd }):wait()
+
+		local function run(args)
+			local res = vim.system(args, { cwd = cwd }):wait()
+			if res.code ~= 0 then
+				vim.notify(("telescope-fzf build failed (%s): %s"):format(args[1], res.stderr or res.stdout or ""), vim.log.levels.WARN)
+				return false
+			end
+			return true
+		end
+
+		if not run({ "cmake", "-S.", "-Bbuild", "-DCMAKE_BUILD_TYPE=Release" }) then return end
+		if not run({ "cmake", "--build", "build", "--config", "Release" }) then return end
+		run({ "cmake", "--install", "build", "--prefix", "build" })
 	end,
 })
 

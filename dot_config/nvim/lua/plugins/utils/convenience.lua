@@ -1,5 +1,7 @@
 vim.pack.add({
 	{ src = "https://github.com/okuuva/auto-save.nvim", name = "autosave" },
+	-- remember.nvim 只做"重开文件后恢复上次光标位置"（lastplace），不做会话恢复；
+	-- 会话存取由 mini.sessions 接管（见 utils/mini.lua）。
 	{ src = "https://github.com/vladdoster/remember.nvim", name = "remember" },
 	{ src = "https://github.com/Aasim-A/scrollEOF.nvim", name = "scrolleof" },
 	{ src = "https://github.com/folke/flash.nvim", name = "flash" },

@@ -1,6 +1,5 @@
 vim.pack.add({
 	{ src = "https://github.com/stevearc/conform.nvim", name = "conform" },
-	{ src = "https://github.com/mfussenegger/nvim-lint", name = "lint" },
 })
 
 require("conform").setup({
@@ -15,14 +14,20 @@ require("conform").setup({
 		python = { "black" },
 		css = { "prettier" },
 		rust = { "rustfmt" },
+		-- C / C++：无独立 formatter 时回退 LSP(clangd) 格式化
+		c = { "clang_format" },
+		cpp = { "clang_format" },
 	},
-	format_on_save = true,
+	-- 保存格式化：无 formatter 的 ft 回退 LSP；超时不阻塞保存
+	format_on_save = {
+		timeout_ms = 500,
+		lsp_format = "fallback",
+	},
 	undojoin = true,
 })
 
-local lint = require("lint")
-
--- Only show diagnostics close to the cursor
+-- Diagnostics 外观：virtual_text 图标 + underline；signs 关闭。
+-- 实际诊断来源是各 LSP 客户端；未接入 nvim-lint（linters_by_ft 为空，接入后再加回 BufWritePost 触发）。
 vim.diagnostic.config({
 	virtual_text = {
 		spacing = 4,
@@ -41,12 +46,7 @@ vim.diagnostic.config({
 	update_in_insert = false,
 })
 
--- Auto-run the linter only for the configured filetypes
-vim.api.nvim_create_autocmd("BufWritePost", {
-	callback = function()
-		local ft = vim.bo.filetype
-		if lint.linters_by_ft[ft] then
-			lint.try_lint()
-		end
-	end,
-})
+-- 手动格式化：可视/普通模式均可，无 formatter 时回退 LSP
+vim.keymap.set({ "n", "x" }, "<leader>cf", function()
+	require("conform").format({ lsp_format = "fallback" })
+end, { desc = "Format buffer" })

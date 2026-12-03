@@ -2,9 +2,29 @@ vim.pack.add({
 	{ src = "https://github.com/neovim/nvim-lspconfig", name = "lspconfig" },
 	{ src = "https://github.com/saghen/blink.cmp", name = "blink" },
 	{ src = "https://github.com/saghen/blink.lib", name = "blink-lib" },
+	-- lazydev 顶层登记进 rtp：blink 静态 provider 配置在初始化期就解析
+	-- `lazydev.integrations.blink`，惰性到 FileType 才 add 会导致 healthcheck 找不到模块。
+	-- setup 仍在下方 lua FileType autocmd 里惰性触发。
+	{ src = "https://github.com/folke/lazydev.nvim", name = "lazydev" },
 })
 
+-- 全局把 blink 的补全能力并入所有 LSP 客户端；不注入时服务器会按默认能力协商，
+-- snippet 展开、文档详情等特性可能被关掉。
+vim.lsp.config("*", {
+	capabilities = require("blink.cmp").get_lsp_capabilities(),
+})
+
+-- 二进制兜底：cmd 首段不在 PATH 时不启动该服务器，避免每次打开对应文件都报
+-- "is not executable"。未装的服务器在需要时再补（见 README LSP 段）。
+local function cmd_if_exists(name, args)
+	if vim.fn.executable(name) == 1 then
+		return args and vim.list_extend({ name }, args) or { name }
+	end
+	return nil
+end
+
 vim.lsp.config("lua_ls", {
+	cmd = cmd_if_exists("lua-language-server"),
 	settings = {
 		Lua = {
 			-- Tell the server to let Neovim handle snippet expansion
@@ -19,12 +39,13 @@ vim.lsp.config("lua_ls", {
 	},
 })
 
+-- rust_analyzer：Windows 走 LspProxy 隔离；代理不可用时回退原生 rust-analyzer。
 vim.lsp.config("rust_analyzer", {
-	-- Windows 上 rust-analyzer 走 LspProxy（代理/隔离）；WSL/Linux 用原生的
 	cmd = vim.fn.has("win32") == 1 and { "LspProxy", "--", "rust-analyzer" } or { "rust-analyzer" },
 })
 
 vim.lsp.config("gopls", {
+	cmd = cmd_if_exists("gopls"),
 	settings = {
 		gopls = {
 			gofumpt = true,
@@ -34,6 +55,7 @@ vim.lsp.config("gopls", {
 })
 
 vim.lsp.config("yamlls", {
+	cmd = cmd_if_exists("yaml-language-server", { "--stdio" }),
 	settings = {
 		yaml = {
 			schemas = {
@@ -44,6 +66,7 @@ vim.lsp.config("yamlls", {
 })
 
 vim.lsp.config("hls", {
+	cmd = cmd_if_exists("hls"),
 	settings = {
 		haskell = {
 			cabalFormattingProvider = "cabalfmt",
@@ -53,18 +76,41 @@ vim.lsp.config("hls", {
 	single_file_support = true,
 })
 
-vim.lsp.config("golangci_lint_ls", {})
+vim.lsp.config("golangci_lint_ls", {
+	cmd = cmd_if_exists("golangci-lint-langserver"),
+})
 
 vim.lsp.config("clangd", {
 	-- clangd 靠 compile_commands.json 做精确分析；用 cmake 的项目建议：
 	--   cmake -S. -Bbuild -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 	-- 然后把 build/compile_commands.json 拷/链接到项目根目录。
-	cmd = { "clangd", "--background-index", "--clang-tidy", "--header-insertion=iwyu" },
+	cmd = cmd_if_exists("clangd", { "--background-index", "--clang-tidy", "--header-insertion=iwyu" }),
 	root_markers = { "compile_commands.json", "compile_flags.txt", ".clangd", ".git" },
 })
 
 vim.lsp.config("ltex", {
+	cmd = cmd_if_exists("ltex-ls"),
 	diagnostics = { disable = { "missing-fields" } },
+})
+
+vim.lsp.config("emmet_language_server", {
+	cmd = cmd_if_exists("emmet-language-server", { "--stdio" }),
+})
+
+vim.lsp.config("ts_ls", {
+	cmd = cmd_if_exists("typescript-language-server", { "--stdio" }),
+})
+
+vim.lsp.config("pylsp", {
+	cmd = cmd_if_exists("pylsp"),
+})
+
+vim.lsp.config("cssls", {
+	cmd = cmd_if_exists("cssls", { "--stdio" }),
+})
+
+vim.lsp.config("svelte", {
+	cmd = cmd_if_exists("svelte-language-server", { "--stdio" }),
 })
 
 vim.lsp.enable({
@@ -85,32 +131,18 @@ vim.lsp.enable({
 
 require("blink.cmp").build():pwait()
 
--- Jump out of an empty pair: cursor sits between opening and closing char
-local pair_close = { ["("] = ")", ["["] = "]", ["{"] = "}", ['"'] = '"', ["'"] = "'", ["`"] = "`" }
-local function tabout(cmp)
-	-- auto_insert = false 后菜单不会预写文本，原先撤销预览的那段逻辑已移除；
-	-- 保留 cmp 参数是为了键位表里能直接引用同一函数。
-	local _ = cmp
-	local line = vim.api.nvim_get_current_line()
-	local col = vim.api.nvim_win_get_cursor(0)[2]
-	local close = pair_close[line:sub(col, col)]
-	if close and line:sub(col + 1, col + 1) == close then
-		vim.api.nvim_win_set_cursor(0, { vim.api.nvim_win_get_cursor(0)[1], col + 1 })
-		return true
-	end
-	return false
-end
+-- 跳闭合符号/逗号的判定在 config/tabout.lua（纯函数 + tests/tabout_spec.lua 覆盖）。
+-- 只看光标右边的字符，所以 `foo(bar|)`、`[1, 2|]` 这类"对里已经有内容"的情况也能跳过。
+local TabOut = require("config.tabout")
 
--- Accept completion, then shift cursor right one char without crossing line end.
+-- Accept completion, then skip a closing symbol right after the inserted text.
 -- Must move inside accept()'s callback: blink v2 applies the edit asynchronously,
 -- so reading the cursor right after accept() still gives the pre-accept position.
+-- 只在右侧确实是闭合符号/逗号时右移；以前是无条件 +1，补全落在 `printf` 中间会吃掉一个真字符。
 local function accept_and_move_right(cmp)
 	return cmp.accept({
 		callback = function()
-			local row, col = unpack(vim.api.nvim_win_get_cursor(0))
-			if col < #vim.api.nvim_get_current_line() then
-				vim.api.nvim_win_set_cursor(0, { row, col + 1 })
-			end
+			TabOut.jump()
 		end,
 	})
 end
@@ -121,10 +153,9 @@ require("blink.cmp").setup({
 	appearance = { use_nvim_cmp_as_default = true },
 
 	keymap = {
-		-- snippet 最先（否则 tabout 会把光标移出占位符），然后 tabout，再补全下一项，最后 Tab 原生
-		-- 顺序要紧：select_next 必须在 tabout 前面。
-		-- 否则菜单弹着时 Tab 会被 tabout（光标在空括号里）或原生 Tab 截走，下一项永远触发不到。
-		["<Tab>"] = { "snippet_forward", "select_next", tabout, "fallback" },
+		-- snippet 最先（否则 tabout 会把光标移出占位符），然后选下一项，再 tabout，最后 Tab 原生。
+		-- 顺序要紧：select_next 在 tabout 前面，否则菜单弹着时 Tab 会被 tabout 截走，下一项永远触发不到。
+		["<Tab>"] = { "snippet_forward", "select_next", function() return TabOut.jump() end, "fallback" },
 		["<S-Tab>"] = { "snippet_backward", "select_prev", "fallback" },
 		["<CR>"] = { "accept", "fallback" },
 		["<C-CR>"] = { "cancel", "fallback" },
@@ -132,12 +163,23 @@ require("blink.cmp").setup({
 	},
 
 	signature = {
-		enabled = false,
+		enabled = true,
+		trigger = {
+			show_on_trigger_character = true,
+			show_on_insert_on_trigger_character = true,
+		},
+		window = { show_documentation = false },
 	},
 
-	-- 命令行补全（: / ? 等）：与插入模式一致地自动弹菜单
+	-- 命令行补全（: / ? 等）：独立键位，不 inherit 顶层文本补全。
+	-- 回车不接受补全，fallback 透传给原生命令行直接执行命令；
+	-- Tab/S-Tab 接受/插入第一项并切换选项，Up/Down 切换（default preset 已绑）。
 	cmdline = {
-		keymap = { preset = "inherit" },
+		keymap = {
+			preset = "default",
+			["<CR>"] = { "fallback" },
+			["<C-CR>"] = { "cancel", "fallback" },
+		},
 		completion = { menu = { auto_show = true } },
 	},
 
@@ -171,34 +213,43 @@ require("blink.cmp").setup({
 
 	sources = {
 		default = {
-			"lsp", -- (Equivalent to cmp-nvim-lsp)
-			"snippets", -- (Handled by the snippets config, replaces cmp_luasnip source)
-			"buffer", -- (Equivalent to cmp-buffer)
-			"path", -- (Equivalent to cmp-path)
+			"lsp",
+			"snippets",
+			"buffer",
+			"path",
+		},
+		-- lazydev 只在 lua 文件类型生效，继承默认源；运行时由下方 autocmd 注册 provider。
+		per_filetype = {
+			lua = { inherit_defaults = true, "lazydev" },
+		},
+		providers = {
+			lazydev = {
+				name = "LazyDev",
+				module = "lazydev.integrations.blink",
+				score_offset = 100,
+			},
 		},
 	},
 })
 
-vim.api.nvim_create_autocmd("FileType", { -- Lazy load lazydev when in lua file (no pun intended)
+-- 进入 lua 文件时再装 lazydev；用公开 API 注册 provider，不再整表二次 setup，
+-- 避免覆盖首次 setup 的默认源顺序与其它配置。
+vim.api.nvim_create_autocmd("FileType", {
 	pattern = "lua",
 	callback = function()
-		vim.pack.add({
-			{ src = "https://github.com/folke/lazydev.nvim", name = "lazydev" },
-		})
 		require("lazydev").setup()
-		require("blink.cmp").setup({ -- Reload blink with lazydev as a source
-			sources = {
-				-- add lazydev to your completion providers
-				default = { "lazydev", "lsp", "path", "snippets", "buffer" },
-				providers = {
-					lazydev = {
-						name = "LazyDev",
-						module = "lazydev.integrations.blink",
-						-- make lazydev completions top priority (see `:h blink.cmp`)
-						score_offset = 100,
-					},
-				},
-			},
-		})
+		local ok, cmp = pcall(require, "blink.cmp")
+		if ok then
+			local has = false
+			pcall(function() has = cmp.get_config().sources.providers.lazydev ~= nil end)
+			if not has then
+				cmp.add_source_provider("lazydev", {
+					name = "LazyDev",
+					module = "lazydev.integrations.blink",
+					score_offset = 100,
+				})
+				cmp.add_filetype_source("lua", "lazydev")
+			end
+		end
 	end,
 })

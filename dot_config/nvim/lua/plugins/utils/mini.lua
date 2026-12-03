@@ -48,9 +48,22 @@ vim.api.nvim_create_autocmd("BufEnter", {
 -- 删 buffer 但保留窗口布局（比 :bd 更安全，不会连带关窗口）
 require("mini.bufremove").setup()
 
+-- Git 变更标识：按行显示 add/change/delete hunk，随输入防抖更新；
+-- 映射：gh 应用 hunk，gH 重置 hunk，[h/[H 跳上一个/第一个 hunk（默认值）。
+require("mini.diff").setup({
+	view = { style = "sign" },
+	delay = { text_change = 200 },
+})
+
+-- Git 集成：自动跟踪 root/status/HEAD 写入 buffer-local 变量，提供 :Git 命令。
+require("mini.git").setup()
+
 -- 图标统一由 nvim-web-devicons 提供，不启用 mini.icons（避免双 icon provider）。
 
-require("mini.sessions").setup({ -- dir based session management (autosave/recovery handled by remember.nvim)
+-- 会话管理：mini.sessions 基于 cwd 存/读 .session。
+-- autoread/autowrite 关闭：启动时不自动扫盘恢复，避免与手存会话互相覆盖；
+-- 手动入口见 binds.lua 的 <leader>qj / <leader>qd / <space>fs / <space>fd。
+require("mini.sessions").setup({
 	autoread = false,
 	autowrite = false,
 	file = ".session",

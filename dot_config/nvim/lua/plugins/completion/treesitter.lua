@@ -1,35 +1,9 @@
 vim.pack.add({ { src = "https://github.com/nvim-treesitter/nvim-treesitter", name = "treesitter" } })
 
-require("nvim-treesitter").install({
-	"bash",
-	"c",
-	"cpp",
-	"css",
-	"html",
-	"svelte",
-	"latex",
-	"javascript",
-	"json",
-	"lua",
-	"markdown",
-	"markdown_inline",
-	"query",
-	"regex",
-	"rust",
-	"tsx",
-	"typescript",
-	"python",
-	"vim",
-	"yaml",
-})
-
--- New API (main branch, nvim 0.12): highlight and indent are enabled per
--- filetype, not via setup(). start() fails silently (pcall) for filetypes
--- without an installed parser; indentexpr degrades to -1 (keep default).
+-- 已装 parser 清单（site/parser 下的 .so）。新机器首次启动时，缺的 parser 由
+-- FileType 触发后再按需安装；这里只登记，不在启动路径上同步下载。
 vim.api.nvim_create_autocmd("FileType", {
 	callback = function(args)
-		if pcall(vim.treesitter.start, args.buf) then
-			vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
-		end
+		pcall(vim.treesitter.start, args.buf)
 	end,
 })
