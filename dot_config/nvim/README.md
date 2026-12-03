@@ -27,13 +27,15 @@ First run will auto-install all plugins. Startup log shows `vim.pack: Installing
 nvim/
 ├── init.lua                       entry point: options, providers off, colorscheme, base options
 ├── tests/
-│   └── tabout_spec.lua            headless tests for config/tabout.lua
+│   ├── tabout_spec.lua            headless tests for config/tabout.lua
+│   └── move_spec.lua              headless tests for config/move.lua
 └── lua/
     ├── config/
     │   ├── autocmd.lua            git fetch on VimEnter, cursorline toggle, autosave notifications,
     │   │                          InsertEnter center-cursor, Go organize-imports, LSP highlight
     │   ├── binds.lua              Keymap() helper + all keybindings
     │   ├── hydra.lua              <C-T> tabs hydra + vim.validate compat bridge
+    │   ├── move.lua               pure-function right-move clamped at line end
     │   ├── templates.lua          template renderer + per-filetype auto-template autocmd
     │   └── tabout.lua             pure-function Tab skip over closers/commas
     ├── templates/
@@ -204,7 +206,8 @@ Current machine has: `rust-analyzer`, `clangd`; the rest are dormant until insta
 - `nvim-nio`: transitive dep of dapui 0.7+, included explicitly so `vim.pack` resolves it.
 - Blink capabilities are merged into all LSP clients via `vim.lsp.config("*", { capabilities = require("blink.cmp").get_lsp_capabilities() })`.
 - Blink source order: default `lsp, snippets, buffer, path`; `lazydev` registers at top level so its `lazydev.integrations.blink` module resolves during blink init, and attaches to `lua` via `per_filetype` + runtime `add_source_provider`/`add_filetype_source` (no second full `setup`). Signature help enabled (`signature.enabled = true`, doc window off).
-- Cmdline keymaps are separate from insert mode: `<CR>` falls back to the native cmdline (runs the command without accepting a completion); `<Tab>`/`<S-Tab>` accept/insert the first item and cycle (`select_next`/`select_prev`), `Up`/`Down` cycle. Insert-mode Tab chain is unchanged.
+- Cmdline keymaps are separate from insert mode: `<CR>` falls back to the native cmdline (runs the command without accepting a completion); `<Tab>`/`<S-Tab>` accept/insert the first item and cycle (`select_next`/`select_prev`), `Up`/`Down` cycle.
+- Insert-mode completion keys: `<CR>` accepts the selected item (falls back to a native newline when nothing is visible); `<S-CR>` accepts and moves one char right, clamped at the line end (snippet items keep the snippet engine's cursor); `<C-CR>` cancels the completion. `<Tab>` chain: `snippet_forward` → `select_next` → tabout; while the menu/ghost text is visible, tabout and the native Tab fallback are blocked so the cursor isn't moved out of a pair while the menu is open. `<S-Tab>` walks snippet placeholders backward then cycles the list.
 - `exrc` enabled with `secure = true`: project `.nvim.lua`/`.exrc` runs only after `:trust`; untrusted files are skipped.
 - Incline: per-window floating filename bar (icon + name + modified marker), hidden in a single window; complements the global lualine statusline.
 - Hydra ships a local `vim.validate` bridge for upstream's deprecated signature; remove once upstream fixes it.

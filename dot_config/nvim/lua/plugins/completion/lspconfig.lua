@@ -134,15 +134,23 @@ require("blink.cmp").build():pwait()
 -- 跳闭合符号/逗号的判定在 config/tabout.lua（纯函数 + tests/tabout_spec.lua 覆盖）。
 -- 只看光标右边的字符，所以 `foo(bar|)`、`[1, 2|]` 这类"对里已经有内容"的情况也能跳过。
 local TabOut = require("config.tabout")
+-- 接受补全后无条件右移一格（行末钳住）的纯函数在 config/move.lua。
+local Move = require("config.move")
 
--- Accept completion, then skip a closing symbol right after the inserted text.
--- Must move inside accept()'s callback: blink v2 applies the edit asynchronously,
--- so reading the cursor right after accept() still gives the pre-accept position.
--- 只在右侧确实是闭合符号/逗号时右移；以前是无条件 +1，补全落在 `printf` 中间会吃掉一个真字符。
+-- 接受补全后右移一格（行末钳住）。snippet 项的光标由片段引擎接管，不再挪动。
+-- 必须在 accept() 的 callback 里读光标：blink v2 异步落地编辑，accept() 返回时
+-- 光标仍是接受前位置。
 local function accept_and_move_right(cmp)
+	local list = require("blink.cmp.completion.list")
+	local item = list.get_selected_item()
+	local is_snippet = item ~= nil
+		and item.insertTextFormat == vim.lsp.protocol.InsertTextFormat.Snippet
 	return cmp.accept({
 		callback = function()
-			TabOut.jump()
+			if is_snippet then
+				return
+			end
+			Move.move_right_clamped()
 		end,
 	})
 end
@@ -155,7 +163,20 @@ require("blink.cmp").setup({
 	keymap = {
 		-- snippet 最先（否则 tabout 会把光标移出占位符），然后选下一项，再 tabout，最后 Tab 原生。
 		-- 顺序要紧：select_next 在 tabout 前面，否则菜单弹着时 Tab 会被 tabout 截走，下一项永远触发不到。
-		["<Tab>"] = { "snippet_forward", "select_next", function() return TabOut.jump() end, "fallback" },
+		["<Tab>"] = {
+			"snippet_forward",
+			"select_next",
+			function(cmp)
+				-- 补全菜单/幽灵建议还在时不做 tabout：避免菜单开着把光标移出括号。
+				-- 走到这里说明 snippet 无占位符、菜单也没有下一项可切；可见即阻断 fallback，
+				-- 不插入原生 Tab 字符。
+				if cmp.is_visible() then
+					return true
+				end
+				return TabOut.jump()
+			end,
+			"fallback",
+		},
 		["<S-Tab>"] = { "snippet_backward", "select_prev", "fallback" },
 		["<CR>"] = { "accept", "fallback" },
 		["<C-CR>"] = { "cancel", "fallback" },
