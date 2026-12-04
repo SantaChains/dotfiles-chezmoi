@@ -179,7 +179,11 @@ require("blink.cmp").setup({
 		},
 		["<S-Tab>"] = { "snippet_backward", "select_prev", "fallback" },
 		["<CR>"] = { "accept", "fallback" },
+		-- 取消补全：隐藏菜单并撤销 auto_insert 预览；无候选时透传 fallback。
+		-- <C-CR> 依赖终端上报 Ctrl+Enter 修饰，部分终端会把它当成裸 Enter；
+		-- <C-e> 是 ASCII 控制字符，终端普遍可靠发送，作为同一动作的兜底入口。
 		["<C-CR>"] = { "cancel", "fallback" },
+		["<C-e>"] = { "cancel", "fallback" },
 		["<S-CR>"] = { accept_and_move_right, "fallback" },
 	},
 
