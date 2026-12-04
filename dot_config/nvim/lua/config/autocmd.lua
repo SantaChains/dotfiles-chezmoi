@@ -140,3 +140,17 @@ vim.api.nvim_create_autocmd("LspAttach", {
 		end
 	end,
 })
+
+-- 外部改动的文件自动重读：autoread 只声明偏好，Neovim 不会轮询磁盘，
+-- 要在聚焦/进入 buffer 时主动 checktime 比对 mtime。未修改的 buffer 自动重载；
+-- 有未保存改动的 buffer 不被覆盖（保持原生冲突提示）。终端/目录/无名 buffer 跳过。
+local autoreload_group = vim.api.nvim_create_augroup("user_autoreload", { clear = true })
+vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "WinEnter" }, {
+	group = autoreload_group,
+	callback = function()
+		if vim.bo.buftype ~= "" or vim.api.nvim_buf_get_name(0) == "" then
+			return
+		end
+		vim.cmd.checktime()
+	end,
+})
