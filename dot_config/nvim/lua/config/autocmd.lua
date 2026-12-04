@@ -1,32 +1,3 @@
--- Autocommand to check git status
-vim.api.nvim_create_autocmd("VimEnter", {
-	callback = function()
-		-- 异步判断是否为 git 仓库并 fetch，避免在启动路径上同步起进程。
-		-- rev-list 在无上游时会报错，取首个数字计数即可。
-		vim.fn.jobstart("git rev-parse --is-inside-work-tree", {
-			on_exit = function(_, code)
-				if code ~= 0 then
-					return
-				end
-				vim.fn.jobstart("git fetch", {
-					on_exit = function()
-						local count = tonumber(vim.fn.system("git rev-list --count HEAD..@{u}"):match("%d+"))
-						if count and count > 0 then
-							vim.schedule(function()
-								vim.notify(
-									"󰊢 " .. count .. " new commit(s) available on remote.",
-									vim.log.levels.INFO,
-									{ title = "Git Status", icon = "󰊢" }
-								)
-							end)
-						end
-					end,
-				})
-			end,
-		})
-	end,
-})
-
 local cursorline_group = vim.api.nvim_create_augroup("CursorLineControl", { clear = true })
 
 vim.api.nvim_create_autocmd({ "WinEnter", "BufEnter" }, {

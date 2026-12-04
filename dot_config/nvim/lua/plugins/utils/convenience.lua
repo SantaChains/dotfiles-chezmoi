@@ -26,7 +26,8 @@ require("auto-save").setup({
 		cancel_deferred_save = { "InsertEnter" }, -- cancel pending save
 	},
 	debounce_delay = 1000,
-	noautocmd = true,
+	-- noautocmd 必须为 false（默认）：自动保存要触发 BufWritePre，
+	-- 否则 conform 的 format_on_save 和 Go organize-imports 在自动保存时全被跳过。
 })
 
 -- enable remember

@@ -77,6 +77,13 @@ vim.api.nvim_create_autocmd("FileType", {
 		local first = vim.api.nvim_buf_get_lines(args.buf, 0, 1, true)[1] or ""
 		if line_count == 1 and first == "" and not vim.bo[args.buf].modified then
 			M.apply(name)
+			-- FileType 发生在读取阶段，Vim 读完会把 modified 复位；这里延后置位，
+			-- 否则模板只存在于 buffer、不算改动，:q / autosave 都会静默丢弃。
+			vim.schedule(function()
+				if vim.api.nvim_buf_is_valid(args.buf) then
+					vim.bo[args.buf].modified = true
+				end
+			end)
 		end
 	end,
 })

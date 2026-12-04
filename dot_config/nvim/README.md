@@ -2,7 +2,7 @@
 
 chezmoi-managed Neovim config. Target: `~/.config/nvim`.
 
-Requires Neovim 0.11+ (tested on 0.12.7). Uses built-in `vim.pack` plugin manager.
+Requires Neovim 0.12+ (tested on 0.12.7) — `vim.pack` is a 0.12 feature.
 
 ## Install
 
@@ -14,7 +14,7 @@ First run will auto-install all plugins. Startup log shows `vim.pack: Installing
 
 ## Requirements
 
-- Neovim >= 0.11
+- Neovim >= 0.12
 - git (clone plugins)
 - cmake (optional, only needed to build telescope-fzf-native C binary; if absent the config skips fzf-native and Telescope falls back to its Lua sorter)
 - ripgrep (`rg`) — Telescope live_grep backend
@@ -31,7 +31,7 @@ nvim/
 │   └── move_spec.lua              headless tests for config/move.lua
 └── lua/
     ├── config/
-    │   ├── autocmd.lua            git fetch on VimEnter, cursorline toggle, autosave notifications,
+    │   ├── autocmd.lua            cursorline toggle, autosave notifications,
     │   │                          InsertEnter center-cursor, Go organize-imports, LSP highlight
     │   ├── binds.lua              Keymap() helper + all keybindings
     │   ├── hydra.lua              <C-T> tabs hydra + vim.validate compat bridge
@@ -47,7 +47,7 @@ nvim/
         │   ├── lspconfig.lua      vim.lsp.config() servers, blink.cmp, lazydev on FileType=lua
         │   ├── conform.lua        formatters_by_ft, format_on_save, diagnostic virtual_text
         │   ├── snippets.lua       friendly-snippets for built-in vim.snippet
-        │   └── treesitter.lua     highlight + indent + installed languages
+        │   └── treesitter.lua     highlight on FileType (parsers installed separately)
         ├── ui/
         │   ├── catppuccin.lua     catppuccin mocha + transparent + vimade fade
         │   ├── colorizer.lua      #hex / rgb() / hsl() live color highlight
@@ -87,7 +87,7 @@ Leader is `<Space>`. Localleader is `,`.
 |-----------------------------|-----------------------------|
 | `K`                         | Hover doc                   |
 | `gd`                        | Go to definition            |
-| `cr`                        | Telescope references         |
+| `gr`                        | Telescope references         |
 | `gi`                        | Go to implementation        |
 | `<leader>D`                 | Telescope type definitions   |
 | `<C-j>`                     | Telescope document symbols   |
@@ -139,6 +139,7 @@ filetype 后，新建空文件会自动套模板（已有内容、已修改的 b
 | Bind                                | What                                     |
 |-------------------------------------|------------------------------------------|
 | `<C-BS>`                            | Delete whole word backward (insert mode) |
+| `s`                                 | Substitute char (equivalent to `cl`)     |
 | `i` / `a` / `A` / `I` on blank line | Blackhole register then `cc`             |
 | `<leader>u`                         | Toggle undotree                          |
 
@@ -155,28 +156,29 @@ filetype 后，新建空文件会自动套模板（已有内容、已修改的 b
 
 ## LSP servers configured
 
-via `vim.lsp.config()` / `vim.lsp.enable()`. Each server's `cmd` is gated behind
-`vim.fn.executable()`: if the binary is absent, the config stays dormant and no
-"is not executable" error fires on opening a matching file (rust_analyzer keeps
-its Windows `LspProxy` wrapper). Install servers as needed (npm/cargo/scoop/system package manager):
+via `vim.lsp.config()` / `vim.lsp.enable()`. `cmd` is static (no `vim.fn.executable()`
+probe: 12 probes cost ~2.6s on this machine's 98-entry PATH, and a nil `cmd` does not
+override the base config anyway). Neovim rejects a config whose command is missing and
+notifies on every matching buffer, so `vim.lsp.enable()` lists only installed servers:
+install one, then add its name to the list in `lua/plugins/completion/lspconfig.lua`.
+rust_analyzer keeps its Windows `LspProxy` wrapper.
 
 | Server  | Binary                       | Notes |
 |---------|------------------------------|-------|
 | lua_ls  | `lua-language-server`        | LuaJIT runtime, callSnippet Replace |
 | ts_ls   | `typescript-language-server` | `--stdio` |
 | pylsp   | `pylsp`                      | Python |
-| cssls   | `cssls`                      | `--stdio` |
-| svelte  | `svelte-language-server`     | `--stdio` |
+| cssls   | `vscode-css-language-server` | `--stdio` |
+| svelte  | `svelteserver`               | `--stdio` |
 | clangd  | `clangd`                     | C / C++, compile_commands.json |
 | rust_analyzer | `rust-analyzer`         | Windows: `LspProxy -- rust-analyzer`; Unix: native |
 | gopls   | `gopls`                      | gofumpt on, debounce 150ms |
 | golangci_lint_ls | `golangci-lint-langserver` | Go lint |
 | yamlls  | `yaml-language-server`       | GitHub workflow schema |
 | hls     | `hls` / `haskell-language-server-wrapper` | cabalfmt + ormolu |
-| ltex    | `ltex-ls`                    | `missing-fields` disabled |
 | emmet_language_server | `emmet-language-server` | `--stdio` |
 
-Current machine has: `rust-analyzer`, `clangd`; the rest are dormant until installed.
+Current machine has: `rust-analyzer`, `clangd` (only those two are in `vim.lsp.enable()`); the rest need installing + adding to the enable list.
 
 ## Formatters (conform)
 
@@ -197,7 +199,7 @@ Current machine has: `rust-analyzer`, `clangd`; the rest are dormant until insta
 
 ## Notes
 
-- Colorscheme: catppuccin mocha, transparent background; a ColorScheme autocmd forces `Normal guibg=NONE` as fallback. vimade fades inactive windows.
+- Colorscheme: catppuccin mocha with `transparent_background`; vimade fades inactive windows.
 - Indent: `tabstop/softtabstop/shiftwidth = 2`, `expandtab = true` (aligned with formatter output).
 - Fold: `foldmethod = expr`, `foldexpr = vim.treesitter.foldexpr()`, `foldlevelstart = 99`.
 - `signcolumn = yes` to reserve gutter space for hunk/diagnostic signs.
@@ -208,7 +210,10 @@ Current machine has: `rust-analyzer`, `clangd`; the rest are dormant until insta
 - Blink source order: default `lsp, snippets, buffer, path`; `lazydev` registers at top level so its `lazydev.integrations.blink` module resolves during blink init, and attaches to `lua` via `per_filetype` + runtime `add_source_provider`/`add_filetype_source` (no second full `setup`). Signature help enabled (`signature.enabled = true`, doc window off).
 - Cmdline keymaps are separate from insert mode: `<CR>` falls back to the native cmdline (runs the command without accepting a completion); `<Tab>`/`<S-Tab>` accept/insert the first item and cycle (`select_next`/`select_prev`), `Up`/`Down` cycle.
 - Insert-mode completion keys: `<CR>` accepts the selected item (falls back to a native newline when nothing is visible); `<S-CR>` accepts and moves one char right, clamped at the line end (snippet items keep the snippet engine's cursor); `<C-CR>`/`<C-e>` cancel the completion (hide menu, undo auto_insert preview). `<C-e>` is the reliable fallback for terminals that don't report Ctrl+Enter as a separate key. `<Tab>` chain: `snippet_forward` → `select_next` → tabout; while the menu/ghost text is visible, tabout and the native Tab fallback are blocked so the cursor isn't moved out of a pair while the menu is open. `<S-Tab>` walks snippet placeholders backward then cycles the list.
-- `exrc` enabled with `secure = true`: project `.nvim.lua`/`.exrc` runs only after `:trust`; untrusted files are skipped.
+- `exrc` enabled: project `.nvim.lua`/`.exrc` runs only after `:trust` (trust database); untrusted files are skipped.
 - Incline: per-window floating filename bar (icon + name + modified marker), hidden in a single window; complements the global lualine statusline.
 - Hydra ships a local `vim.validate` bridge for upstream's deprecated signature; remove once upstream fixes it.
-- Treesitter parsers: install on first open of a matching file; the launch path does not download missing parsers synchronously.
+- No startup network I/O: the old `git fetch` on VimEnter was removed (`:Git` from mini.git covers it).
+- blink's native fuzzy lib is built in the background (no `pwait`): on first install and on `vim.pack.update` via the `PackChanged` hook, so startup never blocks; the current session falls back to the Lua matcher until the next start.
+- Treesitter parsers are not installed automatically: `vim.treesitter.start` silently skips a buffer whose parser is missing (this machine lacks go/haskell). Install parsers separately.
+- auto-save runs with autocommands enabled, so `BufWritePre` fires on autosave too: conform's `format_on_save` and the Go organize-imports hook run on automatic saves, not just `:w`.

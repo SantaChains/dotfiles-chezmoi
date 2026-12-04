@@ -1,5 +1,3 @@
-local plugins = {}
-
 -- 1. Setup paths (cross-platform, no CONFIG_ROOT env var)
 local config_dir = vim.fn.stdpath("config")
 local lua_path = config_dir .. "/lua"
@@ -27,9 +25,7 @@ for _, file in ipairs(files) do
 	if not module_path:match("%.init$") and module_path ~= "plugins" then
 		local status_ok, module_content = pcall(require, module_path)
 
-		if status_ok then
-			table.insert(plugins, module_content)
-		else
+		if not status_ok then
 			local msg = "Error loading " .. module_path .. ": " .. module_content
 			if vim.notify then
 				vim.notify(msg, vim.log.levels.ERROR)
@@ -39,5 +35,3 @@ for _, file in ipairs(files) do
 		end
 	end
 end
-
-return plugins

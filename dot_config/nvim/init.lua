@@ -8,14 +8,20 @@ vim.g.loaded_python3_provider = 0
 vim.g.loaded_perl_provider = 0
 vim.g.loaded_ruby_provider = 0
 
--- Scrolloff
-local scrolloff = math.floor(vim.o.lines / 2) - 3
-vim.opt.scrolloff = scrolloff
+-- Scrolloff：随窗口高度变化，resize 后重算（vim.o.lines 只在启动时读一次会过期）
+local function screen_scrolloff()
+	return math.max(0, math.floor(vim.o.lines / 2) - 3)
+end
+vim.opt.scrolloff = screen_scrolloff()
+vim.api.nvim_create_autocmd("VimResized", {
+	callback = function()
+		vim.opt.scrolloff = screen_scrolloff()
+	end,
+})
 
 -- Must be set before plugins that depend on it (colorizer)
 vim.opt.termguicolors = true
 vim.opt.hlsearch = false
-vim.opt.incsearch = true
 
 require("plugins.init")
 require("config.autocmd")
@@ -24,17 +30,8 @@ require("config.templates")
 -- hydra 的入口映射必须晚于 binds 建，否则被 binds 里的同名前缀映射覆盖
 require("config.hydra")
 
--- Colorscheme
+-- Colorscheme（透明背景由 catppuccin 的 transparent_background 负责）
 vim.cmd.colorscheme("catppuccin")
-
--- Transparent background fallback
-vim.api.nvim_create_augroup("user_colors", { clear = true })
-vim.api.nvim_create_autocmd("ColorScheme", {
-	group = "user_colors",
-	callback = function()
-		vim.api.nvim_set_hl(0, "Normal", { ctermbg = "NONE", guibg = "NONE" })
-	end,
-})
 
 -- Line numbers
 vim.opt.cursorline = true
@@ -73,19 +70,9 @@ vim.opt.autoread = true
 -- Nowrap
 vim.opt.wrap = false
 
--- Indent
-vim.o.autoindent = true
-
--- 保证文件末尾留一个换行；不改动已有行尾
-vim.opt.fixendofline = true
-
--- 撤销时不重新应用折叠，避免撤销后代码块被意外折叠
-vim.opt.undolevels = 1000
-
 -- 本地项目配置：加载目录内 .nvim.lua / .exrc / .nvimrc。
--- secure 强制信任校验：未用 :trust 登记的 exrc 不执行；exrc 可跑任意代码，不要对陌生仓库放开。
+-- 安全门是 :trust 信任库（editing.txt §12）：未登记的文件不执行；不要对陌生仓库放开。
 vim.o.exrc = true
-vim.o.secure = true
 
 -- Ignore case
 vim.o.ignorecase = true

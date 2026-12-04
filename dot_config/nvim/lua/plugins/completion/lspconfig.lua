@@ -14,17 +14,11 @@ vim.lsp.config("*", {
 	capabilities = require("blink.cmp").get_lsp_capabilities(),
 })
 
--- 二进制兜底：cmd 首段不在 PATH 时不启动该服务器，避免每次打开对应文件都报
--- "is not executable"。未装的服务器在需要时再补（见 README LSP 段）。
-local function cmd_if_exists(name, args)
-	if vim.fn.executable(name) == 1 then
-		return args and vim.list_extend({ name }, args) or { name }
-	end
-	return nil
-end
+-- 服务器 cmd 用静态值，不做 executable() 预检：12 次 vim.fn.executable 在本机
+-- PATH(98 条) 上要花 2.6s/次启动；且 cmd = nil 不会覆盖 nvim-lspconfig 的 base cmd，
+-- 缺二进制的 config 仍被 Neovim 判为 invalid 并 notify。真正生效的开关是 enable 列表。
 
 vim.lsp.config("lua_ls", {
-	cmd = cmd_if_exists("lua-language-server"),
 	settings = {
 		Lua = {
 			-- Tell the server to let Neovim handle snippet expansion
@@ -45,7 +39,6 @@ vim.lsp.config("rust_analyzer", {
 })
 
 vim.lsp.config("gopls", {
-	cmd = cmd_if_exists("gopls"),
 	settings = {
 		gopls = {
 			gofumpt = true,
@@ -55,7 +48,6 @@ vim.lsp.config("gopls", {
 })
 
 vim.lsp.config("yamlls", {
-	cmd = cmd_if_exists("yaml-language-server", { "--stdio" }),
 	settings = {
 		yaml = {
 			schemas = {
@@ -66,7 +58,6 @@ vim.lsp.config("yamlls", {
 })
 
 vim.lsp.config("hls", {
-	cmd = cmd_if_exists("hls"),
 	settings = {
 		haskell = {
 			cabalFormattingProvider = "cabalfmt",
@@ -76,60 +67,37 @@ vim.lsp.config("hls", {
 	single_file_support = true,
 })
 
-vim.lsp.config("golangci_lint_ls", {
-	cmd = cmd_if_exists("golangci-lint-langserver"),
-})
-
 vim.lsp.config("clangd", {
 	-- clangd 靠 compile_commands.json 做精确分析；用 cmake 的项目建议：
 	--   cmake -S. -Bbuild -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 	-- 然后把 build/compile_commands.json 拷/链接到项目根目录。
-	cmd = cmd_if_exists("clangd", { "--background-index", "--clang-tidy", "--header-insertion=iwyu" }),
+	cmd = { "clangd", "--background-index", "--clang-tidy", "--header-insertion=iwyu" },
 	root_markers = { "compile_commands.json", "compile_flags.txt", ".clangd", ".git" },
 })
 
-vim.lsp.config("ltex", {
-	cmd = cmd_if_exists("ltex-ls"),
-	diagnostics = { disable = { "missing-fields" } },
-})
-
-vim.lsp.config("emmet_language_server", {
-	cmd = cmd_if_exists("emmet-language-server", { "--stdio" }),
-})
-
-vim.lsp.config("ts_ls", {
-	cmd = cmd_if_exists("typescript-language-server", { "--stdio" }),
-})
-
-vim.lsp.config("pylsp", {
-	cmd = cmd_if_exists("pylsp"),
-})
-
-vim.lsp.config("cssls", {
-	cmd = cmd_if_exists("cssls", { "--stdio" }),
-})
-
-vim.lsp.config("svelte", {
-	cmd = cmd_if_exists("svelte-language-server", { "--stdio" }),
-})
-
+-- 只启用本机已安装的服务器：未装二进制的 config 会被 Neovim 判为 invalid 并
+-- 每次打开对应文件时 notify。装好新 server 后把名字加进这里（base config 自带 cmd）。
 vim.lsp.enable({
-	"lua_ls",
-	"ts_ls",
-	"pylsp",
-	"cssls",
 	"clangd", -- C / C++
-	"svelte",
 	"rust_analyzer",
-	"gopls",
-	"golangci_lint_ls",
-	"yamlls",
-	"hls",
-	"ltex",
-	"emmet_language_server",
 })
 
-require("blink.cmp").build():pwait()
+-- 原生模糊匹配库后台构建：不 pwait，避免 vim.pack.update 后下次启动被 cargo 阻塞
+-- （本机一次 cargo build --release 实测 292s）。本次会话用 Lua 实现，下次启动生效。
+require("blink.cmp").build()
+
+-- 更新 blink 时顺手在后台重建原生库；永不阻塞（不 pwait），下次启动即可用。
+vim.api.nvim_create_autocmd("PackChanged", {
+	callback = function(ev)
+		if ev.data.spec.name ~= "blink" or ev.data.kind ~= "update" then
+			return
+		end
+		if not ev.data.active then
+			vim.cmd.packadd(ev.data.spec.name)
+		end
+		require("blink.cmp").build()
+	end,
+})
 
 -- 跳闭合符号/逗号的判定在 config/tabout.lua（纯函数 + tests/tabout_spec.lua 覆盖）。
 -- 只看光标右边的字符，所以 `foo(bar|)`、`[1, 2|]` 这类"对里已经有内容"的情况也能跳过。
@@ -243,7 +211,7 @@ require("blink.cmp").setup({
 			"buffer",
 			"path",
 		},
-		-- lazydev 只在 lua 文件类型生效，继承默认源；运行时由下方 autocmd 注册 provider。
+		-- lazydev 只在 lua 文件类型生效，继承默认源；provider 在 providers 里静态声明。
 		per_filetype = {
 			lua = { inherit_defaults = true, "lazydev" },
 		},
@@ -257,24 +225,15 @@ require("blink.cmp").setup({
 	},
 })
 
--- 进入 lua 文件时再装 lazydev；用公开 API 注册 provider，不再整表二次 setup，
--- 避免覆盖首次 setup 的默认源顺序与其它配置。
+-- 进入 lua 文件时初始化 lazydev。provider 与 per_filetype 已在上面静态配置，
+-- 不再运行时 add_source_provider：blink v2 没有 get_config，重复注册会 assert 失败。
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = "lua",
-	callback = function()
-		require("lazydev").setup()
-		local ok, cmp = pcall(require, "blink.cmp")
-		if ok then
-			local has = false
-			pcall(function() has = cmp.get_config().sources.providers.lazydev ~= nil end)
-			if not has then
-				cmp.add_source_provider("lazydev", {
-					name = "LazyDev",
-					module = "lazydev.integrations.blink",
-					score_offset = 100,
-				})
-				cmp.add_filetype_source("lua", "lazydev")
-			end
+	callback = function(args)
+		if vim.b[args.buf].lazydev_ready then
+			return
 		end
+		vim.b[args.buf].lazydev_ready = true
+		require("lazydev").setup()
 	end,
 })

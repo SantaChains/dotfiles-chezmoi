@@ -43,7 +43,7 @@ function TelescopeLoad()
 	local actions = require("telescope.actions")
 	require("telescope").setup({
 		defaults = {
-			file_ignore_patterns = { ".git/", "%.csv", ".venv", ".node_modules", "node_modules", ".svelte-kit", ".vscode" },
+			file_ignore_patterns = { ".git/", "%.csv", ".venv", "node_modules", ".svelte-kit", ".vscode" },
 		},
 		pickers = {
 			buffers = {
@@ -59,7 +59,6 @@ function TelescopeLoad()
 				},
 			},
 			find_files = {
-				show_all_buffers = true,
 				mappings = {
 					i = {
 						["<CR>"] = actions.select_drop,

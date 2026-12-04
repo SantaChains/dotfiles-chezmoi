@@ -7,7 +7,6 @@ function Keymap(mode, key, binding, opts)
 	vim.keymap.set(mode, key, binding, options)
 end
 
-Keymap("n", "q:", ":", { desc = "Open command line" }) -- remove nonsense command
 Keymap("n", "<leader>bd", function() -- delete buffer, 保留窗口布局
 	MiniBufremove.delete()
 end, { desc = "Delete buffer" })
@@ -47,6 +46,10 @@ Keymap("n", "<leader>tk", function() -- open term in new tab
 	vim.cmd.startinsert()
 end, { desc = "New terminal tab" })
 Keymap("t", "<C-D>", "<C-\\><C-n>", { desc = "Exit terminal" }) -- escape terminal with c-d
+
+-- mini.surround 把 s 设为 <Nop> 当前缀保护；让 s 恢复替换字符（等价 cl），
+-- sa/sd/sr/ss/sS 等长键位仍优先，代价与原来一样：s 之后等 timeoutlen。
+Keymap("n", "s", "cl", { desc = "Substitute char" })
 
 -- Flash keymaps
 Keymap("n", "ss", function()
@@ -139,10 +142,11 @@ Keymap("n", "<leader>cx", function()
 end, { desc = "List diagnostics" })
 
 -- LSP native (no Lspsaga dependency)
--- 注：不再提供 cd / <leader>ci，它们与 gd / gi 重复（同一功能的两个入口），
--- 而且 cd 会让 c 键等 timeoutlen。要列表视图的用 cr、<C-j>、<leader>D。
+-- 注：不再提供 cd / <leader>ci，它们与 gd / gi 重复（同一功能的两个入口）。
+-- 引用列表放 gr（g 本来就是前缀，不会额外拖慢任何常用键）；cr 已移除：
+-- 以 c 开头的映射会让 c 操作符等 timeoutlen。
 Keymap("n", "K", "<cmd>lua vim.lsp.buf.hover()<CR>", { desc = "Show hover" })
-Keymap("n", "cr", function()
+Keymap("n", "gr", function()
 	TelescopeLoad()
 	vim.cmd("Telescope lsp_references")
 end, { desc = "List references" })
