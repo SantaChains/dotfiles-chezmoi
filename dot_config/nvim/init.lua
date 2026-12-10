@@ -8,6 +8,22 @@ vim.g.loaded_python3_provider = 0
 vim.g.loaded_perl_provider = 0
 vim.g.loaded_ruby_provider = 0
 
+-- hydra 兼容桥：必须在任何插件 require 之前安装。
+-- hydra（v1.0.3 旧布局与 master 新布局 lib/validate.lua）仍用 vim.validate{...} 旧签名
+-- （上游 PR #72 未合并），且新版在模块加载时捕获 vim.validate 引用——桥若晚于插件
+-- require 安装（如 lazy.nvim 提前加载 hydra），捕获到的是原函数，0.12+ 照报 deprecated。
+-- 放在 init 最前段，保证任意插件管理器 / hydra 版本下都被拦截。上游修好整段可删。
+local _validate = vim.validate
+vim.validate = function(a, b, c, d, e)
+	if type(a) == "table" and b == nil then
+		for name, spec in pairs(a) do
+			_validate(name, spec[1], spec[2], spec[3], spec[4])
+		end
+		return
+	end
+	return _validate(a, b, c, d, e)
+end
+
 -- Scrolloff：随窗口高度变化，resize 后重算（vim.o.lines 只在启动时读一次会过期）
 local function screen_scrolloff()
 	return math.max(0, math.floor(vim.o.lines / 2) - 3)

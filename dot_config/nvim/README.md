@@ -39,7 +39,7 @@ nvim/
     │   ├── autocmd.lua            cursorline toggle, autosave notifications,
     │   │                          InsertEnter center-cursor, Go organize-imports, LSP highlight
     │   ├── binds.lua              Keymap() helper + all keybindings
-    │   ├── hydra.lua              <C-T> tabs hydra + vim.validate compat bridge
+    │   ├── hydra.lua              <C-T> tabs hydra (vim.validate bridge lives in init.lua)
     │   ├── move.lua               pure-function right-move clamped at line end
     │   ├── templates.lua          template renderer + per-filetype auto-template autocmd
     │   └── tabout.lua             pure-function Tab skip over closers/commas
@@ -217,7 +217,7 @@ Current machine has: `rust-analyzer`, `clangd` (only those two are in `vim.lsp.e
 - Insert-mode completion keys: `<CR>` accepts the selected item (falls back to a native newline when nothing is visible); `<S-CR>` accepts and moves one char right, clamped at the line end (snippet items keep the snippet engine's cursor); `<C-CR>`/`<C-e>` cancel the completion (hide menu, undo auto_insert preview). `<C-e>` is the reliable fallback for terminals that don't report Ctrl+Enter as a separate key. `<Tab>` chain: `snippet_forward` → `select_next` → tabout; while the menu/ghost text is visible, tabout and the native Tab fallback are blocked so the cursor isn't moved out of a pair while the menu is open. `<S-Tab>` walks snippet placeholders backward then cycles the list.
 - `exrc` enabled: project `.nvim.lua`/`.exrc` runs only after `:trust` (trust database); untrusted files are skipped.
 - Incline: per-window floating filename bar (icon + name + modified marker), hidden in a single window; complements the global lualine statusline.
-- Hydra ships a local `vim.validate` bridge for upstream's deprecated signature; remove once upstream fixes it.
+- The `vim.validate` compat bridge for hydra's deprecated table signature is installed at the top of `init.lua`, before any plugin `require` (newer hydra captures the reference at module load; a late bridge is bypassed). Remove once upstream PR #72 lands.
 - No startup network I/O: the old `git fetch` on VimEnter was removed (`:Git` from mini.git covers it).
 - blink's native fuzzy lib is built in the background (no `pwait`): on first install and on `vim.pack.update` via the `PackChanged` hook, so startup never blocks; the current session falls back to the Lua matcher until the next start.
 - Treesitter parsers are not installed automatically: `vim.treesitter.start` silently skips a buffer whose parser is missing (this machine lacks go/haskell). Install parsers separately.
