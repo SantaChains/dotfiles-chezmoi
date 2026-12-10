@@ -33,7 +33,8 @@ vim.lsp.config("lua_ls", {
 	},
 })
 
--- rust_analyzer：Windows 走 LspProxy 隔离；代理不可用时回退原生 rust-analyzer。
+-- rust_analyzer：Windows 走 LspProxy 隔离，Unix 原生。不做 executable() 预检（见上方注释）：
+-- LspProxy 缺失时 Neovim 判 cmd invalid 并 notify，装上 LspProxy 或改回原生即可。
 vim.lsp.config("rust_analyzer", {
 	cmd = vim.fn.has("win32") == 1 and { "LspProxy", "--", "rust-analyzer" } or { "rust-analyzer" },
 })
@@ -169,15 +170,14 @@ require("blink.cmp").setup({
 	-- 命令行补全（: / ? 等）：独立键位，不 inherit 顶层文本补全。
 	-- 回车不接受补全，fallback 透传给原生命令行直接执行命令；
 	-- Tab/S-Tab 接受/插入第一项并切换选项，Up/Down 切换（default preset 已绑）。
-	-- 注：下面 completion 字段不在 blink 的 CmdlineConfig 里（只有 enabled/keymap），
-	-- 实际不生效；cmdline 模式的 auto_show 由 blink 内部固定为 false，菜单靠 Ctrl-Space 手触发。
+	-- CmdlineConfig 只有 enabled/keymap 两个字段；cmdline 的 menu.auto_show 由 blink
+	-- 内部固定为 false，菜单靠 Ctrl-Space 手触发，不要在这里塞 completion 字段（无效）。
 	cmdline = {
 		keymap = {
 			preset = "default",
 			["<CR>"] = { "fallback" },
 			["<C-CR>"] = { "cancel", "fallback" },
 		},
-		completion = { menu = { auto_show = true } },
 	},
 
 	completion = {
