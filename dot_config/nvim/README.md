@@ -2,7 +2,12 @@
 
 chezmoi-managed Neovim config. Target: `~/.config/nvim`.
 
-Requires Neovim 0.12+ (tested on 0.12.7) — `vim.pack` is a 0.12 feature.
+Requires Neovim 0.12+ (tested on 0.12.7 / 0.13.0) — `vim.pack` is a 0.12 feature.
+
+External file reload: on 0.13+ the built-in `autoread` OS file watcher picks up
+external writes in real time; on 0.12.x a fallback autocmd runs `:checktime` on
+FocusGained/BufEnter/WinEnter (see `lua/config/autocmd.lua`). Buffers with
+unsaved changes are never overwritten on either path.
 
 ## Install
 

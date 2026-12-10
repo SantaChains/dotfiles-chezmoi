@@ -1,20 +1,36 @@
 # mise 全局配置  chezmoi 管理 → ~/.config/mise/config.toml
 # mise 尊重 XDG_CONFIG_HOME,因此放在 ~/.config/mise 生效。
 # 文档: https://mise.jdx.dev/configuration.html
+# mise 文档: https://mise.jdx.dev/configuration/settings.html
+#
+# ── 本机分工约定(避免多套包管理器抢同一个命令)────────────────────────────
+#   mise    → 语言运行时 / 需要按项目切版本的 CLI;项目级 mise.toml 优先于本文件
+#   scoop   → 全局单版本应用与 GUI(mpv / ghidra / calibre / neovim / eza ...)
+#   nvm4w   → node(D:\soft\nvm4w\nodejs)
+#   rustup  → Rust 工具链(~/.cargo/bin;rust-analyzer 由 scoop 提供)
+#   uv      → Python 依赖与虚拟环境(~/.venv 由 uv 创建)
+#   chezmoi → dotfiles 同步;不使用 `mise dotfiles`,避免同一份配置两边打架
+#
+# ── 红线 ────────────────────────────────────────────────────────────────
+#   D:\langcode\GO\bin 是 LspProxy 的中间翻译层(clangd / LspProxy /
+#   rust-analyzer 为同一二进制的三份副本),只读使用。
+#   若用 mise 安装 llvm / rust 一类会提供 clangd、rust-analyzer 的工具,
+#   先确认 PATH 顺序不会让 mise 的副本抢到 GO\bin 之前,否则 LSP 会绕过代理层;
+#   %LocalAppData%\clangd\config.yaml 的 CompileFlags 合并顺序也会随之改变。
 
 [settings]
-# 激活目录时自动安装/信任工具
+# 激活目录时自动安装/信任工具。保持 false:切换目录不会触发下载,
+# 安装动作永远由 `mise install` 显式发起。
 activate_aggressive = false
 # 静默度:需要更安静可设 true
 quiet = false
-# 任务/工具下载后保留缓存
-always_keep_download = false
-# Windows 上很多运行时已由 scoop/mise 混用,开启 shim 优先避免重复下载
-# 需要固定版本时,取消 [tools] 注释并按需填(会触发下载):
-#
-# [tools]
-# node = "22"
-# python = "3.12"
-# go = "1.23"
+# 已移除: always_keep_download(废弃项,mise 2027.11.0 删除)。
+# 其语义已被下载缓存取代,默认即保留下载产物,无需配置。
 
-[tools]
+# ── 全局兜底工具 ───────────────────────────────────────────────────────
+# 仅在当前目录树没有项目级 mise.toml 时生效;需要时用
+#   mise use -g <tool>@<ver>      (写入本文件)
+#   mise use <tool>@<ver>          (写入最近的项目 mise.toml,推荐)
+# 刻意留空:运行时主要由 nvm4w / rustup / scoop / uv 提供,
+# 这里只放"跨项目都要固定、且别处没装"的工具。
+# [tools]

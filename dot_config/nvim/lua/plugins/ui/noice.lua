@@ -12,9 +12,15 @@ require("notify").setup({
 })
 vim.notify = require("notify")
 require("noice").setup({
+	-- 关掉 noice 的消息接管，交换给原生的 cmdline 回显。
+	-- 原来 view = "mini" 是右下角一个 row=-1、timeout=2000 的浮窗（noice/config/views.lua:166），
+	-- 在命令行 popup + lualine/incline 这套配置下不可见，于是 :set nu? / :echo / :! 的回显
+	-- 全部消失。noice 自己的默认 view 是 "notify"，这里不跟它走：直接停止拦截 msg_show，
+	-- 回显回到 cmdheight 行，行为最可预期。
+	-- 想恢复 noice 消息 UI，把 enabled 改回 true，并把 view 设成 "notify"（别再设 "mini"）。
 	messages = {
-		enabled = true,
-		view = "mini",
+		enabled = false,
+		view = "notify",
 		view_error = "notify", -- view for errors
 		view_warn = "notify", -- view for warnings
 		view_history = "messages", -- view for :messages

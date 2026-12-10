@@ -104,6 +104,8 @@ vim.api.nvim_create_autocmd("PackChanged", {
 local TabOut = require("config.tabout")
 -- 接受补全后无条件右移一格（行末钳住）的纯函数在 config/move.lua。
 local Move = require("config.move")
+-- shell 命令行判定（纯函数 + tests/cmdline_spec.lua 覆盖）：用来在 :! 场景关掉补全。
+local Cmdline = require("config.cmdline")
 
 -- 接受补全后右移一格（行末钳住）。snippet 项的光标由片段引擎接管，不再挪动。
 -- 必须在 accept() 的 callback 里读光标：blink v2 异步落地编辑，accept() 返回时
@@ -167,6 +169,8 @@ require("blink.cmp").setup({
 	-- 命令行补全（: / ? 等）：独立键位，不 inherit 顶层文本补全。
 	-- 回车不接受补全，fallback 透传给原生命令行直接执行命令；
 	-- Tab/S-Tab 接受/插入第一项并切换选项，Up/Down 切换（default preset 已绑）。
+	-- 注：下面 completion 字段不在 blink 的 CmdlineConfig 里（只有 enabled/keymap），
+	-- 实际不生效；cmdline 模式的 auto_show 由 blink 内部固定为 false，菜单靠 Ctrl-Space 手触发。
 	cmdline = {
 		keymap = {
 			preset = "default",
@@ -216,6 +220,15 @@ require("blink.cmp").setup({
 			lua = { inherit_defaults = true, "lazydev" },
 		},
 		providers = {
+			-- 官方 recipe（doc/recipes.md: Disable completion in only shell command mode）：
+			-- :! / :%! / :'<,'>! 等 shell 命令行不参与补全，:e / :help / :set / 等照常可用。
+			-- 理由：shellcmd 补全会逐目录扫 PATH（本机 117 项，单词补全实测 3~4.8 秒），
+			-- 而 blink 的 cmdline source 把 ! 当成触发字符（sources/cmdline/init.lua:23）。
+			cmdline = {
+				enabled = function()
+					return not Cmdline.is_shell(vim.fn.getcmdtype(), vim.fn.getcmdline())
+				end,
+			},
 			lazydev = {
 				name = "LazyDev",
 				module = "lazydev.integrations.blink",
