@@ -88,3 +88,7 @@ set-ripgrep-env.ps1
 
 # 密钥（pi 凭据），全局忽略
 **/auth.json
+
+# 编辑器本地历史备份（VSCode Local History 等），不进源/仓库
+**/.history
+dot_config/nvim/dot_history
