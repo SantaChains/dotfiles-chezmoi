@@ -7,8 +7,8 @@ Hover:
   ShowAKA: Yes
 CompileFlags:
   Add: [
-      "-std=c++26", # 2026-09-29 从 c++17 改成新的标准（旧值见下一行注释）
-      # "-std=c++17",  # ← 旧值，留作备查
+      # -std 不在这里设：C/C++ 标准由各工程自己的 .clangd 声明
+      # （本文件优先级高于工程 .clangd，写在这里会压掉工程里的 -std）
       "-ID:\\langcode\\Qt\\6.10.2\\msvc2022_64\\include", # Qt：给别的工程用的，本工程用不到
       "-ID:\\Soft\\SCOOP\\apps\\boost\\1.90.0", # boost：同上
       "-Wno-unused-value",
